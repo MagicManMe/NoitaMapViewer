@@ -1,0 +1,4 @@
+# Local test fixtures — real save/mod data, not for commit
+*
+!.gitignore
+!README.md
