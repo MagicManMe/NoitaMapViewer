@@ -1,0 +1,90 @@
+name: Release
+
+# Push a version tag (e.g. `git tag v1.0 && git push origin v1.0`) to build the
+# Windows bundle and publish it as a GitHub Release. You can also run this
+# manually (Actions -> Release -> Run workflow) to get the zip as a build
+# artifact without publishing.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+
+      # MinGW toolchain (matches the local dev setup: MinGW GCC + Ninja).
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-ninja
+            mingw-w64-x86_64-cmake
+            git
+            zip
+            curl
+            tar
+
+      # vcpkg provides SFML 2.6.x (pinned in vcpkg.json) + libpng, built from
+      # source with the same compiler.
+      - name: Bootstrap vcpkg
+        run: |
+          git clone --depth 1 https://github.com/microsoft/vcpkg.git "$HOME/vcpkg"
+          "$HOME/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
+
+      - name: Configure
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$HOME/vcpkg/scripts/buildsystems/vcpkg.cmake" \
+            -DVCPKG_TARGET_TRIPLET=x64-mingw-dynamic \
+            -DVCPKG_HOST_TRIPLET=x64-mingw-dynamic
+
+      - name: Build
+        run: cmake --build build --target NoitaMapViewer
+
+      - name: Assemble bundle
+        run: |
+          set -e
+          OUT=dist/NoitaMapViewer
+          mkdir -p "$OUT"
+          cp build/NoitaMapViewer.exe "$OUT/"
+          # vcpkg-built runtime DLLs (SFML, libpng, zlib, freetype, brotli, bz2).
+          cp build/vcpkg_installed/x64-mingw-dynamic/bin/*.dll "$OUT/"
+          # MinGW compiler runtime DLLs (not provided by vcpkg).
+          for d in libstdc++-6.dll libgcc_s_seh-1.dll libwinpthread-1.dll; do
+            cp "/mingw64/bin/$d" "$OUT/"
+          done
+          # Bundle the font/data if present (data/NoitaPixel.ttf is required for
+          # on-screen text; add it to the repo to have it packaged automatically).
+          if [ -f data/NoitaPixel.ttf ]; then
+            mkdir -p "$OUT/data"
+            cp data/NoitaPixel.ttf "$OUT/data/"
+          else
+            echo "::warning::data/NoitaPixel.ttf not found - bundle will have no font (on-screen text will be blank)."
+          fi
+          cd dist && zip -r ../NoitaMapViewer_Win64_Release.zip NoitaMapViewer
+          echo "Bundle contents:" && ls -la NoitaMapViewer
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NoitaMapViewer_Win64_Release
+          path: NoitaMapViewer_Win64_Release.zip
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: NoitaMapViewer_Win64_Release.zip
+          generate_release_notes: true

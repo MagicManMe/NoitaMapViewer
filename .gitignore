@@ -364,7 +364,10 @@ FodyWeavers.xsd
 
 /.vscode
 /.idea
-/data
+# Ignore the runtime data folder, but allow committing the bundled font so the
+# release workflow can package it.
+/data/*
+!/data/NoitaPixel.ttf
 
 /cmake-build-*
 /build
