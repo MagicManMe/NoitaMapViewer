@@ -6,6 +6,7 @@
 #include "chunks.h"
 #include "edit.h"
 #include "materials.h"
+#include "mods.h"
 #include "png_petri.h"
 #include "streaminfo.h"
 
@@ -39,12 +40,22 @@ static void drawTextAligned(const char* text, sf::Vector2f position, uint32_t si
 int main(int argc, char** argv) {
 	std::filesystem::path current = std::filesystem::current_path();
 	std::filesystem::path save00_path = FindSave00(argc > 1 ? argv[1] : "");
-	read_wak(find_wak((current / ".wakpath").string().c_str()).string().c_str());
+	std::filesystem::path wak_path = find_wak((current / ".wakpath").string().c_str());
+	// data.wak lives at <NoitaRoot>/data/data.wak; the game root (which contains
+	// mods/ and is the base for disk lookups) is two levels up.
+	gameRoot = wak_path.parent_path().parent_path();
+	read_wak(wak_path.string().c_str());
 	std::filesystem::current_path() = current;
 	std::filesystem::path pixelscene_path = save00_path / "world/world_pixel_scenes.bin";
 	auto streaminfo_bgs = ParseStreaminfo((save00_path / "world/.stream_info").string().c_str());
 	auto pixelscene_bgs = ParsePixelScenes(pixelscene_path.string().c_str());
 	LoadMats((current / "data/mats/").string().c_str());
+	// Load materials from enabled mods (mod_config.xml lives beside/above save00).
+	std::filesystem::path mod_config = save00_path / "mod_config.xml";
+	if (!std::filesystem::exists(mod_config))
+		mod_config = save00_path.parent_path() / "mod_config.xml";
+	LoadModMaterials(mod_config);
+	FinalizeMaterials();
 
 	auto biomes = LoadBiomes();
 	auto biome_map = LoadBiomeMap(biomes);

@@ -14,6 +14,15 @@
 std::unordered_map<std::string, std::string> globalWakContents;
 std::string empty_str;
 
+// Folder containing data.wak. Mod files (mods/<mod>/...) live on disk relative to
+// this, so get_file() falls back to reading from here when a path isn't in the wak.
+std::filesystem::path gameRoot;
+
+// Virtual-path redirects: a "mods/<name>/" prefix -> that mod's real folder on
+// disk. Workshop mods live outside <gameRoot>/mods, so get_file() consults these
+// before the plain gameRoot fallback. Populated by LoadModMaterials (mods.h).
+std::vector<std::pair<std::string, std::filesystem::path>> modRedirects;
+
 void read_wak(const char* wak_path) {
 	globalWakContents.clear();
 	std::string contents = read_file(wak_path);
@@ -33,10 +42,30 @@ void read_wak(const char* wak_path) {
 }
 
 std::string& get_file(const std::string& path) {
-	if (globalWakContents.find(path) != globalWakContents.end())
-		return globalWakContents.at(path);
-	else
-		return empty_str;
+	auto it = globalWakContents.find(path);
+	if (it != globalWakContents.end())
+		return it->second;
+
+	// Redirect virtual mod paths (mods/<name>/...) to the mod's real folder.
+	for (auto& [prefix, dir] : modRedirects) {
+		if (path.starts_with(prefix)) {
+			std::filesystem::path disk = dir / path.substr(prefix.size());
+			if (file_exists(disk.string().c_str())) {
+				auto [ins, _] = globalWakContents.emplace(path, read_file(disk.string().c_str()));
+				return ins->second;
+			}
+		}
+	}
+
+	// Not in the wak: try the filesystem (mod files live under the game root).
+	if (!gameRoot.empty()) {
+		std::filesystem::path disk = gameRoot / path;
+		if (file_exists(disk.string().c_str())) {
+			auto [ins, _] = globalWakContents.emplace(path, read_file(disk.string().c_str()));
+			return ins->second;
+		}
+	}
+	return empty_str;
 }
 
 void load_texture(sf::Texture& tex, const std::string& path) {

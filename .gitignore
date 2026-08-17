@@ -368,3 +368,6 @@ FodyWeavers.xsd
 
 /cmake-build-*
 /build
+
+# Local runtime/config: path to the user's data.wak, seeded on first run
+/.wakpath
