@@ -1,0 +1,23 @@
+{
+  "$schema": "https://raw.githubusercontent.com/microsoft/vcpkg/master/scripts/vcpkg.schema.json",
+  "name": "noita-map-viewer",
+  "version": "0.1.0",
+  "dependencies": [
+    "libpng",
+    {
+      "name": "sfml",
+      "default-features": false,
+      "features": [
+        "graphics",
+        "window"
+      ]
+    }
+  ],
+  "builtin-baseline": "94a541197763a4f449a1b91478df48c0584a6256",
+  "overrides": [
+    {
+      "name": "sfml",
+      "version": "2.6.2"
+    }
+  ]
+}
